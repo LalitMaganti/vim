@@ -227,7 +227,7 @@ runs:
           echo "TEST=-C runtime/doc vimtags VIMEXE=../../${SRCDIR}/vim"
         fi
         if ${{ contains(fromJSON(inputs.extra), 'proto') }}; then
-          echo "TEST=-C src protoclean proto"
+          echo "TEST=-C src -j$(getconf _NPROCESSORS_ONLN) proto"
         fi
         echo "CFLAGS=${CFLAGS}"
         echo "CONFOPT=${CONFOPT}"
@@ -292,6 +292,16 @@ runs:
         make ${SHADOWOPT} -j${NPROC}
         echo '::endgroup::'
 
+    - name: Build unit tests
+      if: contains(fromJSON(inputs.extra), 'unittests')
+      shell: bash
+      run: |
+        echo '::group::Build unit tests'
+        # Build the test binaries in parallel; "make unittests" in the Test
+        # step only runs them.
+        make -C ${SRCDIR} -j${NPROC} unittesttargets
+        echo '::endgroup::'
+
     - name: Check version
       if: (!contains(fromJSON(inputs.extra), 'unittests'))
       shell: bash
@@ -306,4 +316,14 @@ runs:
             -c "let g:required=['gettext', 'sodium', 'sound', 'perl', 'python3', 'lua', 'ruby', 'tcl']" \
             -S ci/if_feat_check.vim -c quit
         fi
+        echo '::endgroup::'
+
+    - name: Remove proto files
+      if: contains(fromJSON(inputs.extra), 'proto')
+      shell: bash
+      run: |
+        echo '::group::Remove proto files'
+        # Done here and not in TEST, so that "make -j proto" in the Test
+        # step does not race with protoclean.
+        make -C src protoclean
         echo '::endgroup::'
